@@ -1,0 +1,15 @@
+{
+  "name": "dsh-web-deploy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DeepSeek Harness Web on cloud hosting",
+  "scripts": {
+    "start": "node start.js"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5"
+  },
+  "engines": {
+    "node": ">=24.9.0"
+  }
+}
