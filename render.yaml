@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: dsh-web
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24.9.0"
+      - key: NODE_ENV
+        value: production
+      - key: DSH_HOME
+        value: /opt/render/project/.dsh-home
