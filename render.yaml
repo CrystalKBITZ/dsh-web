@@ -14,3 +14,10 @@ services:
         value: production
       - key: DSH_HOME
         value: /opt/render/project/.dsh-home
+      # ---- Supabase 云端备份（在 Render 后台填值）----
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: dsh-backup
