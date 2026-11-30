@@ -1,17 +1,37 @@
-// 云端启动器：把平台注入的 PORT 传给 dsh web，并在启动前从 Supabase 恢复数据
-const { spawn } = require("node:child_process");
+// 云端启动器：恢复数据 → 用容器 IP 绑定 → 公告公网域名 → 自动备份
+const { spawn, execSync } = require("node:child_process");
 const path = require("node:path");
 const backup = require("./backup");
 
 const PORT = String(process.env.PORT || "3080");
 const HOME = process.env.DSH_HOME || path.join(__dirname, ".dsh-home");
-const isWin = process.platform === "win32";
+
+// Render 会自动注入公网域名，形如 dsh-web-xxxx.onrender.com
+const PUBLIC_HOST = process.env.RENDER_EXTERNAL_HOSTNAME || process.env.PUBLIC_HOST || "";
+const PUBLIC_URL = PUBLIC_HOST ? `https://${PUBLIC_HOST}/` : "";
+
+/** DSH 拒绝 0.0.0.0，必须绑到容器的具体内网 IP */
+function containerIp() {
+  const candidates = [
+    () => process.env.HOST_IP,
+    () => execSync("hostname -i", { encoding: "utf8" }).trim().split(/\s+/)[0],
+    () => execSync("hostname -I", { encoding: "utf8" }).trim().split(/\s+/)[0],
+  ];
+  for (const fn of candidates) {
+    try {
+      const ip = (fn() || "").trim();
+      if (ip && /^[0-9a-fA-F:.]+$/.test(ip) && !ip.startsWith("127.")) return ip;
+    } catch (e) {}
+  }
+  return "127.0.0.1";
+}
 
 async function main() {
-  console.log("[dsh-web] 端口:", PORT);
-  console.log("[dsh-web] 数据目录:", HOME);
+  const host = containerIp();
+  console.log("[dsh-web] 端口:", PORT, "| 绑定:", host, "| 数据:", HOME);
+  console.log("[dsh-web] 公网域名:", PUBLIC_HOST || "(未检测到，仅本机可访问)");
 
-  // 1) 先从云端恢复（如果有备份）
+  // 1) 从云端恢复
   if (backup.enabled()) {
     const r = await backup.download(HOME);
     if (r.ok) console.log(`[dsh-web] 已从云端恢复 ${(r.bytes / 1024).toFixed(1)} KB`);
@@ -23,13 +43,19 @@ async function main() {
   // 2) 启动自动备份
   backup.startAutoBackup(HOME);
 
-  // 3) 拉起 dsh
-  const binName = isWin ? "dsh.cmd" : "dsh";
-  const binPath = path.join(__dirname, "node_modules", ".bin", binName);
+  // 3) 组装参数
+  const args = ["web", "--port", PORT, "--no-open", "--host", host];
+  if (PUBLIC_URL) {
+    args.push("--public-url", PUBLIC_URL);
+    args.push("--trusted-host", PUBLIC_HOST);
+  }
 
-  const child = spawn(binPath, ["web", "--port", PORT, "--no-open"], {
+  console.log("[dsh-web] 启动:", "dsh", args.join(" "));
+
+  const binPath = path.join(__dirname, "node_modules", ".bin", process.platform === "win32" ? "dsh.cmd" : "dsh");
+  const child = spawn(binPath, args, {
     stdio: "inherit",
-    shell: isWin,
+    shell: process.platform === "win32",
     env: Object.assign({}, process.env, { DSH_HOME: HOME }),
   });
 
